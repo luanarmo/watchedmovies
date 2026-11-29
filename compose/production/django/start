@@ -8,6 +8,6 @@ python manage.py migrate
 python /app/manage.py collectstatic --noinput
 
 echo "Ejecuta gunicorn"
-# ONE process on purpose: the cache is in-memory (see CACHES in config/settings/production.py).
-# Threads give concurrency (a slow request no longer blocks the rest) while sharing that cache.
-gunicorn --forwarded-allow-ips="*" --pythonpath ./config wsgi:application --workers=1 --worker-class=gthread --threads=4 --bind ["0.0.0.0"]
+# Several processes are safe because the cache is shared (Valkey, see CACHES in config/settings/production.py).
+# Threads add concurrency inside each process (a slow request no longer blocks the rest).
+gunicorn --forwarded-allow-ips="*" --pythonpath ./config wsgi:application --workers="${WEB_CONCURRENCY:-2}" --worker-class=gthread --threads=4 --bind ["0.0.0.0"]

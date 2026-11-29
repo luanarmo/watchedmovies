@@ -21,18 +21,26 @@ DATABASES["default"]["CONN_MAX_AGE"] = env.int("CONN_MAX_AGE", default=60)  # no
 
 # CACHES
 # ------------------------------------------------------------------------------
-# In-process cache: Railway has no Redis service, and the previous Redis backend (IGNORE_EXCEPTIONS=True) failed
-# silently on every call, so nothing was cached and the DRF throttles saw no history.
-# It is only consistent because gunicorn runs ONE worker process (threads share this memory, see
-# compose/production/django/start). With more workers/replicas, invalidation (profile_cache) and throttling would
-# diverge between processes: go back to a shared backend (Redis) before scaling out.
+# Shared cache: the `valkey` Railway service, reached over the private network (REDIS_URL references
+# ${{valkey.REDIS_URL}}). Every gunicorn worker and replica sees the same profile_cache versions and DRF throttle
+# history, and the cache survives redeploys of this service.
+# A Valkey outage must not take the API down, so exceptions are ignored (a miss falls back to the database), but they
+# are LOGGED: the previous setup ignored them silently and a broken REDIS_URL went unnoticed.
 CACHES = {
     "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "watchedmovies",
-        "OPTIONS": {"MAX_ENTRIES": 500},
+        "BACKEND": "django_redis.cache.RedisCache",
+        "LOCATION": env("REDIS_URL"),
+        "OPTIONS": {
+            "CLIENT_CLASS": "django_redis.client.DefaultClient",
+            "IGNORE_EXCEPTIONS": True,
+            # Fail fast: a cache that hangs is worse than a miss (redis-py retries, so each call can take ~1.5x this).
+            "SOCKET_CONNECT_TIMEOUT": 0.5,
+            "SOCKET_TIMEOUT": 1,
+        },
     }
 }
+# logger.exception() on every ignored error -> ERROR -> a Sentry event (see the `django_redis` logger below).
+DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
 
 # SECURITY
 # ------------------------------------------------------------------------------
@@ -114,6 +122,8 @@ LOGGING = {
             "handlers": ["console"],
             "propagate": False,
         },
+        # Cache errors ignored by django-redis (Valkey unreachable, timeouts); see CACHES
+        "django_redis": {"level": "ERROR", "handlers": ["console"], "propagate": False},
         # Errors logged by the SDK itself
         "sentry_sdk": {"level": "ERROR", "handlers": ["console"], "propagate": False},
         "django.security.DisallowedHost": {
