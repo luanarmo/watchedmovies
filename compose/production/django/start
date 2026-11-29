@@ -10,4 +10,6 @@ python /app/manage.py collectstatic --noinput
 echo "Ejecuta gunicorn"
 # Several processes are safe because the cache is shared (Valkey, see CACHES in config/settings/production.py).
 # Threads add concurrency inside each process (a slow request no longer blocks the rest).
-gunicorn --forwarded-allow-ips="*" --pythonpath ./config wsgi:application --workers="${WEB_CONCURRENCY:-2}" --worker-class=gthread --threads=4 --bind ["0.0.0.0"]
+# --no-control-socket: gunicorn >= 25.1 creates it in $HOME/.gunicorn, but the `django` system user's HOME is
+# /nonexistent ("Control server error: Permission denied"), and nothing uses gunicornc: Railway manages the process.
+gunicorn --forwarded-allow-ips="*" --pythonpath ./config wsgi:application --workers="${WEB_CONCURRENCY:-2}" --worker-class=gthread --threads=4 --no-control-socket --bind ["0.0.0.0"]
