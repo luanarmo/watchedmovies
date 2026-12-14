@@ -1,5 +1,5 @@
 # define an alias for the specific python version used in this file.
-FROM python:3.14.10-slim-bookworm as python
+FROM python:3.14.11-slim-bookworm as python
 
 # Python build stage
 FROM python as python-build-stage
